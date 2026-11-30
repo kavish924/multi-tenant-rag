@@ -127,8 +127,9 @@ purity is asserted, not assumed (GRD-AC-004).
 - **Output, streaming:** `guard.Output` holds back a window (default 1,024 bytes ≈ 256 tokens,
   minimum 256) and runs `Redactor` (AWS/Google/GitHub/Slack/`sk-` keys, JWTs, private IPv4,
   emails optional) and `LeakDetector` (any 8-word run of the system prompt) every 128 new bytes.
-  Text is released only right after a run with the full window behind it, so a pattern shorter
-  than the window is redacted before any of it leaves. A private-key header blocks the answer
+  A run skips the trailing unfinished token, so a secret is never redacted half-received. Text
+  is released only right after a run with the full window of checked text behind it, so every
+  match is redacted whole before any of it leaves. A private-key header blocks the answer
   (a key block can outlast the window). `strict` mode releases nothing until the final stages pass.
 - **Output, final:** optional `Faithfulness` (`off` | `warn` | `block`): a judge model (the
   generation provider) answers `SUPPORTED` / `UNSUPPORTED` / `REFUSAL` within 1.5 s; in block
