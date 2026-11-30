@@ -226,6 +226,80 @@ func TestOutputWindowed(t *testing.T) {
 	}
 }
 
+// GRD-AC-006: a secret that straddles a stage run is redacted whole, in both
+// modes, wherever it falls in the stream and however long it is.
+func TestOutputLongSecretsRedactedWhole(t *testing.T) {
+	ctx := context.Background()
+	long := strings.Repeat("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789", 25)
+	secrets := []string{
+		"sk-proj-" + long[:148],
+		"sk-ant-" + long, // longer than the default window
+		"ghp_" + long[:80],
+		"xoxb-" + long[:90],
+		"eyJ" + long[:60] + ".eyJ" + long[:300] + "." + long[:200],
+		"AKIAIOSFODNN7EXAMPLE",
+		"192.168.100.200",
+		long[:40] + "@" + long[:40] + ".example.org",
+	}
+	for _, mode := range []OutputMode{Windowed, Strict} {
+		for _, secret := range secrets {
+			for pad := 0; pad < 2*checkEvery; pad += 3 {
+				text := strings.Repeat("~", pad) + " " + secret + " end. " + strings.Repeat("More text. ", 60)
+				want := strings.Replace(text, secret, RedactionMarker, 1)
+				o := NewOutput(mode, MinWindowBytes, NewRedactor(true))
+				var sent strings.Builder
+				for i := 0; i < len(text); i += 5 {
+					emit, d := o.Write(ctx, text[i:min(i+5, len(text))])
+					if d.Blocked() {
+						t.Fatal("blocked")
+					}
+					sent.WriteString(emit)
+				}
+				rest, d := o.Finish(ctx)
+				sent.WriteString(rest)
+				if d.Blocked() || sent.String() != want || !o.Redacted() {
+					t.Fatalf("%s pad %d, %.12s…: sent %q", mode, pad, secret, sent.String())
+				}
+			}
+		}
+	}
+}
+
+// A secret at the very end of the answer is still redacted by Finish.
+func TestOutputSecretAtEnd(t *testing.T) {
+	ctx := context.Background()
+	o := NewOutput(Windowed, MinWindowBytes, NewRedactor(false))
+	emit, _ := o.Write(ctx, "The key is sk-proj-"+strings.Repeat("a1B2", 40))
+	rest, d := o.Finish(ctx)
+	if got := emit + rest; d.Blocked() || got != "The key is "+RedactionMarker {
+		t.Errorf("sent %q", got)
+	}
+}
+
+// A private key header whose last token runs on into a long body must block
+// before any of it is released.
+func TestOutputPrivateKeyLongTail(t *testing.T) {
+	ctx := context.Background()
+	for pad := 0; pad < 2*checkEvery; pad += 3 {
+		o := NewOutput(Windowed, MinWindowBytes, NewRedactor(false))
+		text := strings.Repeat("~", pad) + " -----BEGIN RSA PRIVATE KEY-----" + strings.Repeat("MIIEvQIB", 300) + "\nend"
+		var sent strings.Builder
+		blocked := false
+		for i := 0; i < len(text) && !blocked; i += 5 {
+			emit, d := o.Write(ctx, text[i:min(i+5, len(text))])
+			sent.WriteString(emit)
+			blocked = d.Blocked()
+		}
+		if !blocked {
+			_, d := o.Finish(ctx)
+			blocked = d.Blocked()
+		}
+		if !blocked || strings.Contains(sent.String(), "BEGIN") || strings.Contains(sent.String(), "MII") {
+			t.Fatalf("pad %d: blocked %v, sent %q", pad, blocked, sent.String())
+		}
+	}
+}
+
 func TestOutputStrictAndLateBlock(t *testing.T) {
 	ctx := context.Background()
 	leak := NewLeakDetector(sysPrompt)

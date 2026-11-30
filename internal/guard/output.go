@@ -16,9 +16,9 @@ type pattern struct {
 	re   *regexp.Regexp
 }
 
-// High-confidence secret and PII patterns (GRD-REQ-007). Each is short
-// (well under the streaming window), so a match is always complete before
-// the text around it is released.
+// High-confidence secret and PII patterns (GRD-REQ-007). Every pattern must
+// match only bytes accepted by isTokenByte: the streaming filter relies on
+// that to never redact a token that is still arriving (see Output.check).
 var secretPatterns = []pattern{
 	{"aws_access_key", regexp.MustCompile(`\b(?:AKIA|ASIA)[0-9A-Z]{16}\b`)},
 	{"google_api_key", regexp.MustCompile(`\bAIza[0-9A-Za-z_\-]{35}`)},
@@ -128,16 +128,15 @@ const (
 // DefaultWindowBytes is ≈256 tokens.
 const DefaultWindowBytes = 1024
 
-// MinWindowBytes is the smallest window allowed. A pattern is only
-// guaranteed to be caught before any of it is released if it is shorter
-// than the window; every secret pattern and leak shingle above fits in
-// 256 bytes (a very long JWT may not: strict mode covers that).
+// MinWindowBytes is the smallest window allowed. It must exceed the longest
+// multi-word match (a leak shingle or a private key header). Single-token
+// secrets may be any length: an unfinished token is always held back.
 const MinWindowBytes = 256
 
-// Output runs the streaming output stages over a bounded buffer. Text is
-// released only once it is more than the window behind the newest token,
-// so any pattern shorter than the window is complete (and redacted)
-// before any of it leaves.
+// Output runs the streaming output stages over a held-back buffer. Stages
+// see only finished tokens, and checked text is released only once it is
+// more than the window behind the newest checked byte, so every match is
+// complete (and redacted whole) before any of it leaves.
 type Output struct {
 	stages    []Guard
 	mode      OutputMode
@@ -173,11 +172,14 @@ func (o *Output) Write(ctx context.Context, fragment string) (string, Decision) 
 	if o.unchecked < checkEvery {
 		return "", Decision{Verdict: Allow}
 	}
-	d := o.check(ctx)
-	if d.Blocked() || o.mode == Strict || len(o.pending) <= o.window {
+	d, tail := o.check(ctx, false)
+	// The window is measured back from the checked text, not the open tail:
+	// a long tail must not push out a partial multi-word match before it.
+	checked := len(o.pending) - tail
+	if d.Blocked() || o.mode == Strict || checked <= o.window {
 		return "", d
 	}
-	cut := len(o.pending) - o.window
+	cut := checked - o.window
 	for cut > 0 && !utf8.RuneStart(o.pending[cut]) {
 		cut--
 	}
@@ -187,19 +189,38 @@ func (o *Output) Write(ctx context.Context, fragment string) (string, Decision) 
 	return emit, d
 }
 
-// check runs the streaming stages over the held-back text.
-func (o *Output) check(ctx context.Context) Decision {
+// check runs the streaming stages over the held-back text. Unless final, the
+// open tail (a trailing token that may still grow) is left unchecked and its
+// length returned: redacting the start of a half-received secret would let
+// the rest of it through as ordinary text.
+func (o *Output) check(ctx context.Context, final bool) (Decision, int) {
 	o.unchecked = 0
-	d := Evaluate(ctx, o.pending, o.stages...)
+	end := len(o.pending)
+	if !final {
+		for end > 0 && isTokenByte(o.pending[end-1]) {
+			end--
+		}
+	}
+	tail := o.pending[end:]
+	d := Evaluate(ctx, o.pending[:end], o.stages...)
 	if d.Blocked() {
 		o.pending = ""
-		return d
+		return d, 0
 	}
 	if d.Verdict == Redact {
 		o.redacted = true
 	}
-	o.pending = d.Text
-	return d
+	o.pending = d.Text + tail
+	return d, len(tail)
+}
+
+// isTokenByte reports whether c can be part of a secret or email match.
+func isTokenByte(c byte) bool {
+	switch {
+	case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
+		return true
+	}
+	return strings.IndexByte("._%+-@", c) >= 0
 }
 
 // Text is the full cleaned answer so far (released and pending).
@@ -215,7 +236,7 @@ func (o *Output) Redacted() bool { return o.redacted }
 // the remaining text to send. On a Block nothing is returned; if text was
 // already released (windowed mode) the caller must send a refusal.
 func (o *Output) Finish(ctx context.Context, final ...Guard) (string, Decision) {
-	if d := o.check(ctx); d.Blocked() { // the tail written since the last run
+	if d, _ := o.check(ctx, true); d.Blocked() { // the tail written since the last run
 		return "", d
 	}
 	d := Evaluate(ctx, o.Text(), final...)
