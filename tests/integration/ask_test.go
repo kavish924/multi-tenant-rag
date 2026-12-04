@@ -70,7 +70,7 @@ func askSSE(t *testing.T, path, token, question string) (int, []event) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	if res.Header.Get("Content-Type") != "text/event-stream" {
 		return res.StatusCode, nil
 	}

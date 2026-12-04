@@ -80,7 +80,7 @@ func parseDocumentXML(r io.Reader) ([]Section, error) {
 			break
 		}
 		if err != nil {
-			return nil, fmt.Errorf("%w: document.xml: %v", ErrMalformed, err)
+			return nil, fmt.Errorf("%w: document.xml: %w", ErrMalformed, err)
 		}
 		switch t := tok.(type) {
 		case xml.StartElement:

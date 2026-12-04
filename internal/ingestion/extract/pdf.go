@@ -19,7 +19,7 @@ func extractPDF(data []byte, lim Limits) (secs []Section, err error) {
 	}()
 	r, err := pdf.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrMalformed, err)
+		return nil, fmt.Errorf("%w: %w", ErrMalformed, err)
 	}
 	n := r.NumPage()
 	if n <= 0 {
@@ -32,7 +32,7 @@ func extractPDF(data []byte, lim Limits) (secs []Section, err error) {
 	for i := 1; i <= n; i++ {
 		text, err := r.Page(i).GetPlainText(nil)
 		if err != nil {
-			return nil, fmt.Errorf("%w: page %d: %v", ErrMalformed, i, err)
+			return nil, fmt.Errorf("%w: page %d: %w", ErrMalformed, i, err)
 		}
 		total += int64(len(text))
 		if total > lim.MaxOutputBytes {

@@ -126,7 +126,7 @@ func (x *Isolated) Extract(ctx context.Context, contentType string, r io.Reader)
 		default:
 			// exitLimit, a signal from an rlimit (SIGKILL/SIGXCPU), or a
 			// runtime crash such as out-of-memory.
-			return nil, fmt.Errorf("%w: helper exited (%v) %s", ErrLimit, ee, msg)
+			return nil, fmt.Errorf("%w: helper exited (%w) %s", ErrLimit, ee, msg)
 		}
 	}
 	var secs []Section
