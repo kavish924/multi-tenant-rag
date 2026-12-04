@@ -129,7 +129,9 @@ purity is asserted, not assumed (GRD-AC-004).
   emails optional) and `LeakDetector` (any 8-word run of the system prompt) every 128 new bytes.
   A run skips the trailing unfinished token, so a secret is never redacted half-received. Text
   is released only right after a run with the full window of checked text behind it, so every
-  match is redacted whole before any of it leaves. A private-key header blocks the answer
+  match is redacted whole before any of it leaves. Matches that span words are held back while
+  unfinished, however they are padded: an open private-key header and a run of words that could
+  still become a system-prompt shingle. A private-key header blocks the answer
   (a key block can outlast the window). `strict` mode releases nothing until the final stages pass.
 - **Output, final:** optional `Faithfulness` (`off` | `warn` | `block`): a judge model (the
   generation provider) answers `SUPPORTED` / `UNSUPPORTED` / `REFUSAL` within 1.5 s; in block
