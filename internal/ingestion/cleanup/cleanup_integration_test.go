@@ -290,9 +290,13 @@ func TestDeletionRaces(t *testing.T) {
 	id = upload(3)
 	j := claim()
 	p = pipeline()
+	// The lock is taken once the job has reached indexing: taken earlier it
+	// would block the job's own start (status = 'processing') and deadlock.
+	begin := make(chan struct{})
 	locked := make(chan struct{})
 	release := make(chan struct{})
 	go func() {
+		<-begin
 		conn, err := env.App.Begin(ctx)
 		if err != nil {
 			t.Error(err)
@@ -310,6 +314,7 @@ func TestDeletionRaces(t *testing.T) {
 		_ = conn.Commit(ctx)
 	}()
 	p.BeforeIndex = func(context.Context, uuid.UUID) {
+		close(begin)
 		<-locked
 		go func() { time.Sleep(200 * time.Millisecond); close(release) }()
 	}

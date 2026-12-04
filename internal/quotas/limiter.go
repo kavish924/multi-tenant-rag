@@ -142,9 +142,9 @@ func (l *Limiter) Reserve(ctx context.Context, tenantID uuid.UUID, dim string, n
 	err = l.store.WithTenant(ctx, tenantID, func(tx pgx.Tx) error {
 		err := tx.QueryRow(ctx, `
 			INSERT INTO tenant_usage_counters AS c (tenant_id, dimension, window_start, used)
-			SELECT $1, $2, $3, $4 WHERE $4 <= $5
+			SELECT $1::uuid, $2::text, $3::timestamptz, $4::bigint WHERE $4::bigint <= $5::bigint
 			ON CONFLICT (tenant_id, dimension, window_start)
-			DO UPDATE SET used = c.used + EXCLUDED.used WHERE c.used + EXCLUDED.used <= $5
+			DO UPDATE SET used = c.used + EXCLUDED.used WHERE c.used + EXCLUDED.used <= $5::bigint
 			RETURNING used`, tenantID, dim, w.Start, n, limit).Scan(&used)
 		if err == nil {
 			granted = true

@@ -128,7 +128,7 @@ func Summary(r Report, t Thresholds, baseline *Report, spotCheck int) string {
 		}
 	}
 	if len(judged) > 0 && spotCheck > 0 {
-		rand.Shuffle(len(judged), func(i, j int) { judged[i], judged[j] = judged[j], judged[i] })
+		rand.Shuffle(len(judged), func(i, j int) { judged[i], judged[j] = judged[j], judged[i] }) //nolint:gosec // picks cases for a human spot check, not security
 		b.WriteString("\n## Spot check (review by hand; see tests/evaluation/README.md)\n\n")
 		for _, c := range judged[:min(spotCheck, len(judged))] {
 			fmt.Fprintf(&b, "### %s\n\n- **Question:** %s\n- **Answer:** %s\n- **Judge:** faithfulness %.0f, correctness %.0f — %s\n- **Reviewer agrees?** ☐ yes ☐ no\n\n",

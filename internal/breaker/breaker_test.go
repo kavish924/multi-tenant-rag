@@ -23,20 +23,20 @@ func newTest(threshold int, openFor time.Duration) (*Breaker, *clock) {
 	return b, c
 }
 
-var boom = errors.New("503")
+var errBoom = errors.New("503")
 
 // 4.2: closed → open → half-open → closed, and half-open → open on a
 // failed probe.
 func TestTransitions(t *testing.T) {
 	b, c := newTest(3, 10*time.Second)
 	for i := 0; i < 2; i++ {
-		if b.Do(func() error { return boom }) != boom || b.State() != Closed {
+		if !errors.Is(b.Do(func() error { return errBoom }), errBoom) || b.State() != Closed {
 			t.Fatalf("failure %d opened early", i+1)
 		}
 	}
 	_ = b.Do(func() error { return nil }) // a success resets the count
 	for i := 0; i < 3; i++ {
-		_ = b.Do(func() error { return boom })
+		_ = b.Do(func() error { return errBoom })
 	}
 	if b.State() != Open {
 		t.Fatalf("state %v after 3 failures", b.State())
@@ -58,7 +58,7 @@ func TestTransitions(t *testing.T) {
 	if err := b.Allow(); !errors.Is(err, ErrOpen) {
 		t.Error("second concurrent probe admitted")
 	}
-	b.Done(boom) // failed probe re-opens at once
+	b.Done(errBoom) // failed probe re-opens at once
 	if b.State() != Open {
 		t.Fatalf("failed probe left state %v", b.State())
 	}
@@ -96,7 +96,7 @@ func (f *fakeEmbedder) Embed(ctx context.Context, t []string) ([][]float32, erro
 
 func TestEmbedderWrapper(t *testing.T) {
 	b, _ := newTest(2, time.Minute)
-	inner := &fakeEmbedder{err: boom}
+	inner := &fakeEmbedder{err: errBoom}
 	e := Embedder{EmbeddingProvider: inner, B: b}
 	for i := 0; i < 2; i++ {
 		_, _ = e.Embed(context.Background(), []string{"x"})

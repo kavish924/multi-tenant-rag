@@ -99,7 +99,7 @@ func (c *CrossEncoder) Rerank(ctx context.Context, tenantID uuid.UUID, question 
 	if err != nil {
 		return nil, err
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode != http.StatusOK {
 		_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 64<<10))
 		return nil, fmt.Errorf("reranking: cross-encoder status %d", res.StatusCode)

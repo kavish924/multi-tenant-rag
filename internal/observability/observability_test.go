@@ -121,8 +121,8 @@ func TestMetricCardinality(t *testing.T) {
 				if !slices.Contains(AllowedLabels, string(kv.Key)) {
 					t.Errorf("%s: forbidden label %q", name, kv.Key)
 				}
-				if kv.Key != "tenant_id" && uuidLike.MatchString(kv.Value.Emit()) {
-					t.Errorf("%s: identifier in label %s=%s", name, kv.Key, kv.Value.Emit())
+				if kv.Key != "tenant_id" && uuidLike.MatchString(kv.Value.String()) {
+					t.Errorf("%s: identifier in label %s=%s", name, kv.Key, kv.Value.String())
 				}
 			}
 		}
@@ -200,7 +200,7 @@ func TestMiddleware(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res.Body.Close()
+	_ = res.Body.Close()
 	if id := res.Header.Get(HeaderRequestID); id == "" || id != seenID {
 		t.Errorf("request id %q, handler saw %q", id, seenID)
 	}
@@ -214,7 +214,7 @@ func TestMiddleware(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res.Body.Close()
+	_ = res.Body.Close()
 	if res.Header.Get(HeaderRequestID) != "client-abc" || innerTrace != "4bf92f3577b34da6a3ce929d0e0e4736" {
 		t.Errorf("id %q trace %s", res.Header.Get(HeaderRequestID), innerTrace)
 	}
@@ -226,7 +226,7 @@ func TestMiddleware(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res.Body.Close()
+	_ = res.Body.Close()
 	if got := res.Header.Get(HeaderRequestID); got == "bad id with spaces" || got == "" {
 		t.Error("unsafe request id echoed")
 	}

@@ -47,7 +47,7 @@ func upload(t *testing.T, token, tenantHeader, filename, ctype string, body []by
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	out := resp{Status: res.StatusCode}
 	raw, _ := io.ReadAll(res.Body)
 	_ = json.Unmarshal(raw, &out.Body)
@@ -107,7 +107,7 @@ func TestUploadHappyPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, _ := io.ReadAll(res.Body)
-	res.Body.Close()
+	_ = res.Body.Close()
 	if res.StatusCode != http.StatusOK || string(got) != textBody || res.Header.Get("Content-Type") != "text/plain" {
 		t.Errorf("content: %d %q %s", res.StatusCode, got, res.Header.Get("Content-Type"))
 	}

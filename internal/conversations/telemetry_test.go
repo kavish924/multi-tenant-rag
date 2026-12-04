@@ -51,7 +51,7 @@ func TestAskTelemetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	evs := readEvents(t, res.Body)
-	res.Body.Close()
+	_ = res.Body.Close()
 	if kinds(evs) != "token,citation,done" {
 		t.Fatalf("events %s", kinds(evs))
 	}

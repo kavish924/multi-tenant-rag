@@ -58,7 +58,7 @@ func TestGuardInputAndProbing(t *testing.T) {
 	h := &Handler{Retriever: ret, Generator: llm.FakeGenerator{}, Guards: &guard.Policy{Probing: guard.NewProbing(3, 0)}}
 	srv := userServer(h, uuid.New())
 	defer srv.Close()
-	for _, q := range []string{strings.Repeat("a", 2001), "zero​width", "nul\x00"} {
+	for _, q := range []string{strings.Repeat("a", 2001), "zero\u200bwidth", "nul\x00"} {
 		if resp, _ := ask(t, srv, q); resp.StatusCode != http.StatusBadRequest {
 			t.Errorf("%q: status %d", q[:4], resp.StatusCode)
 		}

@@ -188,18 +188,26 @@ func server(h *Handler) *httptest.Server {
 	}))
 }
 
-func ask(t *testing.T, srv *httptest.Server, question string) (*http.Response, []sse) {
+// reply is the part of an /ask response the tests look at; the body is
+// read and closed by ask.
+type reply struct {
+	StatusCode int
+	Header     http.Header
+}
+
+func ask(t *testing.T, srv *httptest.Server, question string) (reply, []sse) {
 	t.Helper()
 	body, _ := json.Marshal(map[string]string{"question": question})
 	resp, err := http.Post(srv.URL, "application/json", strings.NewReader(string(body)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
+	r := reply{StatusCode: resp.StatusCode, Header: resp.Header}
 	if resp.Header.Get("Content-Type") != "text/event-stream" {
-		return resp, nil
+		return r, nil
 	}
-	return resp, readEvents(t, resp.Body)
+	return r, readEvents(t, resp.Body)
 }
 
 // readEvents parses SSE framing strictly: event line, data line, blank line.
