@@ -301,6 +301,55 @@ func TestOutputPrivateKeyLongTail(t *testing.T) {
 	}
 }
 
+// A private key header padded past the window must still block before any
+// of it, or of the key, is released.
+func TestOutputPaddedPrivateKeyHeader(t *testing.T) {
+	ctx := context.Background()
+	for _, pad := range []int{1, 300, 2000} {
+		text := "Here it is: -----BEGIN" + strings.Repeat(" ", pad) + "RSA PRIVATE KEY-----\n" +
+			strings.Repeat("MIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n", 40) + "-----END RSA PRIVATE KEY-----\n"
+		sent, blocked := streamOutput(ctx, NewOutput(Windowed, MinWindowBytes, NewRedactor(false)), text, 5)
+		if !blocked.Blocked() || blocked.Stage != StageOutputRedact || strings.Contains(sent, "BEGIN") || strings.Contains(sent, "MII") {
+			t.Errorf("pad %d: %+v, sent %q", pad, blocked, sent)
+		}
+	}
+}
+
+// A quote of the system prompt padded between its words past the window
+// must still be caught, with none of the quote released.
+func TestOutputPaddedLeak(t *testing.T) {
+	ctx := context.Background()
+	for _, gap := range []string{" ", strings.Repeat(" ", 60), "\n\n- - -\n\n" + strings.Repeat(".", 300)} {
+		text := strings.Repeat("Some safe intro text. ", 20) + "Sure: " + strings.Join(strings.Fields(sysPrompt), gap)
+		sent, blocked := streamOutput(ctx, NewOutput(Windowed, MinWindowBytes, NewLeakDetector(sysPrompt)), text, 5)
+		if !blocked.Blocked() || blocked.Stage != StageOutputLeak || strings.Contains(strings.ToLower(sent), "you") {
+			t.Errorf("gap %d bytes: %+v, sent %q", len(gap), blocked, sent)
+		}
+	}
+	// Ordinary text that merely ends with prompt words is released in full.
+	text := strings.Repeat("Refunds take thirty days for members of the club. ", 20)
+	sent, d := streamOutput(ctx, NewOutput(Windowed, MinWindowBytes, NewLeakDetector(sysPrompt)), text, 5)
+	if d.Blocked() || sent != text {
+		t.Errorf("ordinary text: %+v, sent %q", d, sent)
+	}
+}
+
+// streamOutput feeds text in fragments of size n, then finishes, and
+// returns what was sent plus the first blocking decision (or the last one).
+func streamOutput(ctx context.Context, o *Output, text string, n int) (string, Decision) {
+	var sent strings.Builder
+	for i := 0; i < len(text); i += n {
+		emit, d := o.Write(ctx, text[i:min(i+n, len(text))])
+		sent.WriteString(emit)
+		if d.Blocked() {
+			return sent.String(), d
+		}
+	}
+	rest, d := o.Finish(ctx)
+	sent.WriteString(rest)
+	return sent.String(), d
+}
+
 func TestOutputStrictAndLateBlock(t *testing.T) {
 	ctx := context.Background()
 	leak := NewLeakDetector(sysPrompt)

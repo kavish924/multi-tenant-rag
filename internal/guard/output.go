@@ -36,6 +36,19 @@ var emailPattern = pattern{"email", regexp.MustCompile(`\b[A-Za-z0-9._%+\-]+@[A-
 // (GRD-AC-006, "Block if redaction is impossible mid-stream").
 var privateKeyHeader = regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----`)
 
+// openKeyHeader is a header start that could still become privateKeyHeader.
+// The run of capitals and spaces can be any length, so it is held back
+// until it closes (see Redactor.Hold).
+var openKeyHeader = regexp.MustCompile(`-----BEGIN [A-Z ]*\z`)
+
+// holder is implemented by streaming stages whose match can span more text
+// than the window. Hold returns the offset in text from which nothing may be
+// released yet (len(text) when nothing needs holding). text is checked text:
+// it ends at a token boundary.
+type holder interface {
+	Hold(text string) int
+}
+
 // Redactor replaces secret and PII patterns.
 type Redactor struct {
 	patterns []pattern
@@ -70,6 +83,15 @@ func (r *Redactor) Check(_ context.Context, text string) (Verdict, string, error
 	return Allow, text, nil
 }
 
+// Hold keeps an unfinished private key header, however long its padding,
+// from being released before it can be matched.
+func (*Redactor) Hold(text string) int {
+	if loc := openKeyHeader.FindStringIndex(text); loc != nil {
+		return loc[0]
+	}
+	return len(text)
+}
+
 // LeakShingle is the run of consecutive words that counts as quoting the
 // system prompt.
 const LeakShingle = 8
@@ -79,17 +101,77 @@ const LeakShingle = 8
 // signature of a successful extraction attempt, so it is refused.
 type LeakDetector struct {
 	shingles map[string]bool
+	// prefixes holds the first 1..LeakShingle-1 words of every shingle: a
+	// quote that ends with one of them may still grow into a shingle.
+	prefixes map[string]bool
 }
 
 // NewLeakDetector indexes every LeakShingle-word run of the prompt.
 func NewLeakDetector(systemPrompt string) *LeakDetector {
 	words := normWords(systemPrompt)
-	d := &LeakDetector{shingles: map[string]bool{}}
+	d := &LeakDetector{shingles: map[string]bool{}, prefixes: map[string]bool{}}
 	for i := 0; i+LeakShingle <= len(words); i++ {
 		d.shingles[strings.Join(words[i:i+LeakShingle], " ")] = true
+		for k := 1; k < LeakShingle; k++ {
+			d.prefixes[strings.Join(words[i:i+k], " ")] = true
+		}
 	}
 	return d
 }
+
+// Hold keeps the start of a possible quote of the prompt from being
+// released while it could still grow into a shingle. Without it, a quote
+// padded between its words past the window is released piece by piece and
+// never seen whole.
+func (d *LeakDetector) Hold(text string) int {
+	spans := wordSpans(text, LeakShingle-1)
+	for k := len(spans); k > 0; k-- {
+		run := spans[len(spans)-k:]
+		words := make([]string, k)
+		for i, s := range run {
+			words[i] = s.word
+		}
+		if d.prefixes[strings.Join(words, " ")] {
+			return run[0].start
+		}
+	}
+	return len(text)
+}
+
+type wordSpan struct {
+	start int
+	word  string // lower-cased, as normWords
+}
+
+// wordSpans returns the last n words of s with their byte offsets, split
+// the same way as normWords.
+func wordSpans(s string, n int) []wordSpan {
+	var out []wordSpan
+	end := len(s)
+	for end > 0 && len(out) < n {
+		r, size := utf8.DecodeLastRuneInString(s[:end])
+		if !isWordRune(r) {
+			end -= size
+			continue
+		}
+		start := end
+		for start > 0 {
+			r, size := utf8.DecodeLastRuneInString(s[:start])
+			if !isWordRune(r) {
+				break
+			}
+			start -= size
+		}
+		out = append(out, wordSpan{start: start, word: strings.ToLower(s[start:end])})
+		end = start
+	}
+	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
+		out[i], out[j] = out[j], out[i]
+	}
+	return out
+}
+
+func isWordRune(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
 
 // Name implements Guard.
 func (*LeakDetector) Name() string { return StageOutputLeak }
@@ -106,9 +188,7 @@ func (d *LeakDetector) Check(_ context.Context, text string) (Verdict, string, e
 }
 
 func normWords(s string) []string {
-	return strings.FieldsFunc(strings.ToLower(s), func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
-	})
+	return strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !isWordRune(r) })
 }
 
 // OutputMode selects how much of the answer is held back (design §6).
@@ -128,9 +208,10 @@ const (
 // DefaultWindowBytes is ≈256 tokens.
 const DefaultWindowBytes = 1024
 
-// MinWindowBytes is the smallest window allowed. It must exceed the longest
-// multi-word match (a leak shingle or a private key header). Single-token
-// secrets may be any length: an unfinished token is always held back.
+// MinWindowBytes is the smallest window allowed. Matches may be longer:
+// an unfinished token is always held back, and stages that match across
+// words (the private key header, leak shingles) hold back their own
+// unfinished matches (holder).
 const MinWindowBytes = 256
 
 // Output runs the streaming output stages over a held-back buffer. Stages
@@ -180,6 +261,11 @@ func (o *Output) Write(ctx context.Context, fragment string) (string, Decision) 
 		return "", d
 	}
 	cut := checked - o.window
+	for _, g := range o.stages {
+		if h, ok := g.(holder); ok {
+			cut = min(cut, h.Hold(o.pending[:checked]))
+		}
+	}
 	for cut > 0 && !utf8.RuneStart(o.pending[cut]) {
 		cut--
 	}
