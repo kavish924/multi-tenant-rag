@@ -42,7 +42,7 @@ func run() error {
 		return err
 	}
 	defer func() { _ = cleanup() }()
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	if err := storage.Migrate(ctx, db); err != nil {
 		return err

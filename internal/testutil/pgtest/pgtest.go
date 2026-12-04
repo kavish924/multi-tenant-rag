@@ -200,7 +200,7 @@ func freshDatabase(ctx context.Context, env *Env, base string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("pgtest: connect TEST_DATABASE_URL: %w", err)
 	}
-	defer conn.Close(ctx)
+	defer func() { _ = conn.Close(ctx) }()
 	name := "t_" + strings.ReplaceAll(uuid.NewString(), "-", "")
 	if _, err := conn.Exec(ctx, "CREATE DATABASE "+name); err != nil {
 		return "", err

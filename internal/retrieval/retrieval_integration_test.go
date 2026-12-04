@@ -88,8 +88,8 @@ func seedDoc(t *testing.T, tenant uuid.UUID, name string, chunks ...string) uuid
 	sum := sha256.Sum256([]byte(id.String()))
 	if _, err := env.Admin.Exec(ctx, `
 		INSERT INTO documents (id, tenant_id, filename, content_type, size_bytes, object_key, sha256, status)
-		VALUES ($1, $2, $3, 'text/plain', 1, 'tenants/' || $2::text || '/documents/' || $1::text, $4, 'indexed')`,
-		id, tenant, name, hex.EncodeToString(sum[:])); err != nil {
+		VALUES ($1, $2, $3, 'text/plain', 1, $4, $5, 'indexed')`,
+		id, tenant, name, "tenants/"+tenant.String()+"/documents/"+id.String(), hex.EncodeToString(sum[:])); err != nil {
 		t.Fatal(err)
 	}
 	vecs, _ := concepts{}.Embed(ctx, chunks)

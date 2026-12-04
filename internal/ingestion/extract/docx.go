@@ -15,7 +15,7 @@ import (
 func extractDOCX(data []byte, lim Limits) ([]Section, error) {
 	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
-		return nil, fmt.Errorf("%w: not a zip archive: %v", ErrMalformed, err)
+		return nil, fmt.Errorf("%w: not a zip archive: %w", ErrMalformed, err)
 	}
 	if len(zr.File) > lim.MaxZipEntries {
 		return nil, fmt.Errorf("%w: %d zip entries", ErrLimit, len(zr.File))
@@ -35,9 +35,9 @@ func extractDOCX(data []byte, lim Limits) ([]Section, error) {
 	}
 	rc, err := doc.Open()
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrMalformed, err)
+		return nil, fmt.Errorf("%w: %w", ErrMalformed, err)
 	}
-	defer rc.Close()
+	defer func() { _ = rc.Close() }()
 	// The declared size can lie; cap what is actually inflated.
 	lr := &capReader{r: rc, remaining: lim.MaxExpandBytes}
 	secs, err := parseDocumentXML(lr)

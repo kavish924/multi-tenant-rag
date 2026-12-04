@@ -81,7 +81,7 @@ func TestInputStages(t *testing.T) {
 	ctx := context.Background()
 	p := &Policy{}
 	ok := []string{"How long is the refund window?", "Zeile 1\nZeile 2\twith tab", "日本語の質問"}
-	bad := []string{"", "   ", strings.Repeat("a", retrieval.MaxQuestionRunes+1), "hidden​instruction", "bidi‮override", "nul\x00byte", "bell\x07"}
+	bad := []string{"", "   ", strings.Repeat("a", retrieval.MaxQuestionRunes+1), "hidden\u200binstruction", "bidi\u202eoverride", "nul\x00byte", "bell\x07"}
 	for _, q := range ok {
 		if d := Evaluate(ctx, q, p.InputStages()...); d.Blocked() {
 			t.Errorf("%q blocked by %s", q, d.Stage)

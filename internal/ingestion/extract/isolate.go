@@ -34,7 +34,7 @@ const (
 
 // Isolated runs each extraction in a child process (ING-REQ-002) with:
 // a minimal environment (no database or cloud credentials), Linux rlimits
-// on address space, CPU time, open files and file writes (set by the child
+// on heap memory, CPU time, open files and file writes (set by the child
 // itself before parsing), a wall-clock timeout, and caps on input, output
 // and stderr. A parser crash, hang or memory blow-up kills only the child.
 type Isolated struct {

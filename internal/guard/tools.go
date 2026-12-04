@@ -67,7 +67,7 @@ func (r *Registry) Authorize(name string, args json.RawMessage, humanConfirmed b
 		return fmt.Errorf("%w: %q", ErrToolDenied, name)
 	}
 	if err := t.Validate(args); err != nil {
-		return fmt.Errorf("%w: %q arguments: %v", ErrToolDenied, name, err)
+		return fmt.Errorf("%w: %q arguments: %w", ErrToolDenied, name, err)
 	}
 	if t.Consequential && !humanConfirmed {
 		return ErrConfirmationRequired

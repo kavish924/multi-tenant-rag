@@ -56,7 +56,7 @@ func (s *server) storeUpload(w http.ResponseWriter, r *http.Request, m tenants.M
 	}
 	for {
 		part, err := mr.NextPart()
-		if err == io.EOF {
+		if errors.Is(err, io.EOF) {
 			httpx.Error(w, http.StatusBadRequest, "invalid_upload", "missing file field")
 			return false
 		}
@@ -200,7 +200,7 @@ func (s *server) documentContent(w http.ResponseWriter, r *http.Request) {
 			s.internal(w, r, "presign", err)
 		default:
 			w.Header().Set("Cache-Control", "no-store")
-			http.Redirect(w, r, url, http.StatusFound)
+			http.Redirect(w, r, url, http.StatusFound) //nolint:gosec // url is our own presigned object URL, not caller input
 		}
 		return
 	}
@@ -224,7 +224,7 @@ func (s *server) documentContent(w http.ResponseWriter, r *http.Request) {
 		s.internal(w, r, "open document", err)
 		return
 	}
-	defer body.Close()
+	defer func() { _ = body.Close() }()
 
 	w.Header().Set("Content-Type", d.ContentType)
 	w.Header().Set("Content-Length", strconv.FormatInt(d.SizeBytes, 10))

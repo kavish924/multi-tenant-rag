@@ -27,7 +27,7 @@ internal/llm        # EmbeddingProvider interface, EmbeddingDim = 768, determini
 
 Parser isolation: `extract.Isolated` re-executes the worker binary with `extract.HelperArg`
 per file. The child gets a minimal environment (no database or cloud credentials), sets its own
-Linux rlimits before parsing (`RLIMIT_AS` 1 GiB, `RLIMIT_CPU` 60 s, `RLIMIT_NOFILE` 32,
+Linux rlimits before parsing (`RLIMIT_DATA` 1 GiB, `RLIMIT_CPU` 60 s, `RLIMIT_NOFILE` 32,
 `RLIMIT_FSIZE` 0 — the worker always runs in a Linux container on Cloud Run or in Cloud Shell),
 reads the file on stdin and writes JSON sections to stdout. The parent enforces a wall-clock
 timeout (2 min) and caps on input, stdout and stderr. Exit codes map to `ErrLimit`

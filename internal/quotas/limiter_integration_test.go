@@ -90,7 +90,7 @@ func TestReserveAndRefund(t *testing.T) {
 	}
 	// A zero limit admits nothing.
 	override(t, tid, "questions_day", 0)
-	exceeded(t, func() error { _, err := l.Reserve(ctx, tid, quotas.DimQuestions, 1); return err }(), quotas.CodeQuestions)
+	_ = exceeded(t, func() error { _, err := l.Reserve(ctx, tid, quotas.DimQuestions, 1); return err }(), quotas.CodeQuestions)
 }
 
 // QTA-AC-005: 100 concurrent reservations at 1 remaining admit exactly one
@@ -179,7 +179,7 @@ func TestAskSlots(t *testing.T) {
 	if got.Load() != 3 {
 		t.Fatalf("acquired %d slots, cap 3", got.Load())
 	}
-	exceeded(t, func() error { _, err := l.AcquireAskSlot(ctx, tid); return err }(), quotas.CodeConcurrency)
+	_ = exceeded(t, func() error { _, err := l.AcquireAskSlot(ctx, tid); return err }(), quotas.CodeConcurrency)
 	slots.Range(func(_, v any) bool { v.(*quotas.Slot).Release(ctx); return false }) // free one
 	if _, err := l.AcquireAskSlot(ctx, tid); err != nil {
 		t.Errorf("released slot not reusable: %v", err)
