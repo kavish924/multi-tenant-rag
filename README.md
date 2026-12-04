@@ -47,9 +47,9 @@ tenant-prefixed object storage. Guardrails fail closed; the model is not a secur
 
 ## Status
 
-Implementation has started with [spec 001 — Tenancy & Identity](specs/001-tenancy-identity/)
-(in progress); the remaining specs are `Draft` and follow the
-[`specs/README.md`](specs/README.md) milestone order.
+Specs 001–014 are in progress, with code and tests under way for each; spec 015 (isolation tests
+and red teaming) is still `Draft`. Per-spec status is in the [`specs/README.md`](specs/README.md)
+index, and remaining tasks are in [docs/implementation-checklist.md](docs/implementation-checklist.md).
 
 In Cloud Shell: `make tidy` (writes `go.sum`), `make test`, `make itest` (Docker), or
 `make up dev-login migrate run-api` for a local API against the compose database.
